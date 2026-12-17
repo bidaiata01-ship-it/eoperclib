@@ -1,0 +1,12 @@
+from clip {Copy}
+
+var copier @Copy = Copy()
+
+if copier.copy("Hello World") {
+    print "انتسخ! جرب Ctrl+V"
+} else {
+    print "ما انتسخ: " + copier.error
+}
+
+copier.copy "هلا والله 🦉"
+print h"انتسخ ${copier.count} مرات، آخرها: ${copier.last}"

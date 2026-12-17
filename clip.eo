@@ -1,0 +1,97 @@
+# clip.eo — نسخ نص للحافظة، مثل pyperclip.copy في بايثون
+#
+#   from clip {Copy}
+#   var copier @Copy = Copy()
+#   copier.copy "Hello World"      → Ctrl+V يلصقه في أي مكان
+#
+# يشتغل عن طريق رمز OSC 52: eo تطبعه والطرفية نفسها تحط النص في الحافظة.
+# يحتاج طرفية تدعمه (Windows Terminal وأغلب الطرفيات الحديثة).
+# اللصق (paste) ما ينفع بدون تعديل اللغة، لأن الطرفيات تمنع البرامج تقرا الحافظة.
+
+const VERSION = "1.0.0"
+
+struct Copy {
+    # آخر نص انتسخ
+    last @string
+    # كل اللي انتسخ بالترتيب
+    history @list
+    # كم مرة نجح النسخ
+    count @int = 0
+    # سبب آخر فشل ("" لو تمام)
+    error @string
+    # true = يطبع [clip] مع السبب لو فشل النسخ
+    log @bool = false
+}
+
+# copier.copy "نص"   → true لو انرسل للطرفية
+func Copy.copy text -> @bool {
+    var t = string(text)
+    self.error = ""
+    if not is_terminal() {
+        return self._fail("the output is not a terminal, so there is nothing to copy through (run it in Windows Terminal)")
+    }
+    write "\u001b]52;c;" + encode64(t) + "\u0007"
+    self.last = t
+    append self.history, t
+    self.count += 1
+    return true
+}
+
+# يمسح الحافظة
+func Copy.clear -> @bool {
+    self.error = ""
+    if not is_terminal() {
+        return self._fail("the output is not a terminal")
+    }
+    write "\u001b]52;c;\u0007"
+    return true
+}
+
+# true لو البرنامج شغال في طرفية (شرط عشان النسخ يشتغل)
+func Copy.ready -> @bool {
+    return is_terminal()
+}
+
+func Copy._fail why @string -> @bool {
+    self.error = why
+    if self.log {
+        print "[clip] " + why
+    }
+    return false
+}
+
+# نسخة سريعة بدون كائن: clip.copy "نص"
+func copy text -> @bool {
+    var c = Copy()
+    return c.copy(text)
+}
+
+# base64 للنص (UTF-8): العربي والإيموجي يتنسخون صح
+func encode64 text @string -> @string {
+    var abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    var b = bytes(text)
+    var out = []
+    var i = 0
+    while i < len(b) {
+        var n = shl(b[i], 16)
+        var count = 1
+        if i + 1 < len(b) {
+            n = bit_or(n, shl(b[i + 1], 8))
+            count = 2
+        }
+        if i + 2 < len(b) {
+            n = bit_or(n, b[i + 2])
+            count = 3
+        }
+        append out, char_at(abc, bit_and(shr(n, 18), 63))
+        append out, char_at(abc, bit_and(shr(n, 12), 63))
+        append out, ?(count > 1) {char_at(abc, bit_and(shr(n, 6), 63))} ("=")
+        append out, ?(count > 2) {char_at(abc, bit_and(n, 63))} ("=")
+        i += 3
+    }
+    return join(out, "")
+}
+
+func char_at s @string, i @int -> @string {
+    return slice(s, i, i + 1)
+}
